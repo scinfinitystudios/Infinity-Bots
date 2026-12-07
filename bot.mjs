@@ -78,24 +78,49 @@ async function createPhotoCard(message, sock) {
   ]);
 
   const card = await readFile(TEMP_OUTPUT);
-  const form = new FormData();
-  form.append('reqtype', 'fileupload');
-  form.append(
-    'fileToUpload',
-    new Blob([card], { type: 'image/jpeg' }),
-    `infinity-${Date.now()}.jpg`
-  );
-
-  const response = await fetch('https://catbox.moe/user/api.php', {
-    method: 'POST',
-    body: form,
-    headers: { 'User-Agent': 'Infinity-Bots' }
-  });
-  const url = (await response.text()).trim();
-
-  if (!response.ok || !/^https:\/\/files\.catbox\.moe\/[A-Za-z0-9]+\.(jpg|jpeg)$/i.test(url)) {
-    throw new Error('El alojamiento de imágenes no pudo publicar la tarjeta. Inténtalo de nuevo.');
+  const owner = process.env.GITHUB_OWNER || 'scinfinitystudios';
+  const repository = process.env.GITHUB_REPO || 'Infinity-Bots';
+  const branch = process.env.GITHUB_BRANCH || 'main';
+  const botType = process.env.BOT_TYPE || 'prem-bot';
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) throw new Error('Falta GITHUB_TOKEN en el archivo .env.');
+  if (!['prem-bot', 'sub-bot'].includes(botType)) {
+    throw new Error('BOT_TYPE debe ser prem-bot o sub-bot.');
   }
+
+  const path = `${botType}/banner/banner.jpg`;
+  const apiUrl = `https://api.github.com/repos/${owner}/${repository}/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
+  const headers = {
+    'Accept': 'application/vnd.github+json',
+    'Authorization': `Bearer ${token}`,
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'Infinity-Bots'
+  };
+
+  const existing = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, { headers });
+  let sha;
+  if (existing.ok) {
+    sha = (await existing.json()).sha;
+  } else if (existing.status !== 404) {
+    throw new Error(`GitHub no pudo consultar el banner (HTTP ${existing.status}).`);
+  }
+
+  const upload = await fetch(apiUrl, {
+    method: 'PUT',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: `Actualizar banner de ${botType}`,
+      content: card.toString('base64'),
+      branch,
+      ...(sha ? { sha } : {})
+    })
+  });
+  if (!upload.ok) {
+    const detail = await upload.json().catch(() => ({}));
+    throw new Error(`GitHub no pudo guardar el banner (HTTP ${upload.status}): ${detail.message || 'revisa el token y los permisos Contents: write'}`);
+  }
+
+  const url = `https://raw.githubusercontent.com/${owner}/${repository}/${branch}/${path}`;
 
   const banner = {
     url,
