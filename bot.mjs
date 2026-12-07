@@ -30,7 +30,7 @@ async function getMessageContent(message) {
   return content ?? {};
 }
 
-async function createPhotoCard(message) {
+async function createPhotoCard(message, sock) {
   const token = process.env.GITHUB_TOKEN;
   if (!token) throw new Error('Falta GITHUB_TOKEN en .env');
 
@@ -47,7 +47,7 @@ async function createPhotoCard(message) {
     message,
     'buffer',
     {},
-    { logger, reuploadRequest: globalThis }
+    { logger, reuploadRequest: sock.updateMediaMessage }
   );
 
   if (!image?.length || image.length > 10 * 1024 * 1024) {
@@ -201,7 +201,7 @@ async function connectToWhatsApp() {
             });
             continue;
           }
-          const url = await createPhotoCard(message);
+          const url = await createPhotoCard(message, sock);
           await sock.sendMessage(jid, {
             image: { url },
             caption: '❤️ Tarjeta de INFINITY STUDIOS actualizada. El nuevo banner ya está guardado.'
