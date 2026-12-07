@@ -6,8 +6,8 @@ const MAIN_MENU = [
   "*Menú principal*",
   "",
   "Por ahora, estos son los comandos disponibles:",
-  "• /menu — Mostrar este menú.",
-  "• /help — Mostrar este mismo menú.",
+  "• #menu — Mostrar este menú.",
+  "• #help — Mostrar este mismo menú.",
   "",
   "_Infinity-Bots · Versión 1.0_",
 ].join("\n");
@@ -15,7 +15,7 @@ const MAIN_MENU = [
 function handleCommand(message) {
   const command = String(message ?? "").trim().toLowerCase();
 
-  if (command === "/menu" || command === "/help") {
+  if (command === "#menu" || command === "#help") {
     return MAIN_MENU;
   }
 
