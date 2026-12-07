@@ -224,10 +224,9 @@ async function connectToWhatsApp() {
             'Envía #banner como descripción de una fotografía.',
             'La fotografía debe ser JPG, PNG o WEBP.',
             'La fotografía debe pesar menos de 10 MB.',
-            'El alojamiento de imágenes no pudo publicar la tarjeta. Inténtalo de nuevo.'
           ];
           await sock.sendMessage(jid, {
-            text: known.includes(error.message)
+            text: known.includes(error.message) || error.message.startsWith('GitHub ')
               ? error.message
               : 'No pude crear la tarjeta. Comprueba que ImageMagick y la fuente DejaVu-Sans estén instalados.'
           });
