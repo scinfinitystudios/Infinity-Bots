@@ -14,9 +14,12 @@ import commands from './src/commands.js';
 const { handleCommand } = commands;
 const logger = pino({ level: 'silent' });
 const execFileAsync = promisify(execFile);
-const BANNER_INFO = 'auth_info_baileys/banner.json';
-const TEMP_INPUT = 'auth_info_baileys/banner-input';
-const TEMP_OUTPUT = 'auth_info_baileys/banner-card.jpg';
+const BOT_TYPE = process.env.BOT_TYPE || 'prem-bot';
+if (!['prem-bot', 'sub-bot'].includes(BOT_TYPE)) throw new Error('BOT_TYPE debe ser prem-bot o sub-bot.');
+const AUTH_DIR = `auth_info_${BOT_TYPE}`;
+const BANNER_INFO = `${AUTH_DIR}/banner.json`;
+const TEMP_INPUT = `${AUTH_DIR}/banner-input`;
+const TEMP_OUTPUT = `${AUTH_DIR}/banner-card.jpg`;
 
 async function getMessageContent(message) {
   let content = message.message;
@@ -81,12 +84,9 @@ async function createPhotoCard(message, sock) {
   const owner = process.env.GITHUB_OWNER || 'scinfinitystudios';
   const repository = process.env.GITHUB_REPO || 'Infinity-Bots';
   const branch = process.env.GITHUB_BRANCH || 'main';
-  const botType = process.env.BOT_TYPE || 'prem-bot';
+  const botType = BOT_TYPE;
   const token = process.env.GITHUB_TOKEN;
   if (!token) throw new Error('Falta GITHUB_TOKEN en el archivo .env.');
-  if (!['prem-bot', 'sub-bot'].includes(botType)) {
-    throw new Error('BOT_TYPE debe ser prem-bot o sub-bot.');
-  }
 
   const path = `${botType}/banner/banner.jpg`;
   const apiUrl = `https://api.github.com/repos/${owner}/${repository}/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
@@ -140,7 +140,7 @@ async function getSavedBanner() {
 }
 
 async function connectToWhatsApp() {
-  const { state, saveCreds } = await useMultiFileAuthState('auth_info_baileys');
+  const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout
