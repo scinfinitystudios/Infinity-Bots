@@ -1,55 +1,128 @@
 import makeWASocket, {
   DisconnectReason,
-  useMultiFileAuthState
+  useMultiFileAuthState,
+  downloadMediaMessage
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import readline from 'node:readline';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import 'dotenv/config';
 import commands from './src/commands.js';
 
 const { handleCommand } = commands;
 const logger = pino({ level: 'silent' });
 const execFileAsync = promisify(execFile);
-const BANNER_SVG = 'auth_info_baileys/infinity-banner.svg';
-const BANNER_PNG = 'auth_info_baileys/infinity-banner.png';
+const OWNER = 'scinfinitystudios';
+const REPOSITORY = 'Infinity-Bots';
+const BANNER_INFO = 'auth_info_baileys/banner.json';
+const TEMP_INPUT = 'auth_info_baileys/banner-input';
+const TEMP_OUTPUT = 'auth_info_baileys/banner-card.jpg';
 
-async function generateBanner() {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#100b22"/>
-      <stop offset="0.55" stop-color="#241044"/>
-      <stop offset="1" stop-color="#090914"/>
-    </linearGradient>
-    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#a855f7"/>
-      <stop offset="1" stop-color="#f0abfc"/>
-    </linearGradient>
-  </defs>
-  <rect width="1200" height="630" rx="42" fill="url(#bg)"/>
-  <circle cx="1030" cy="105" r="210" fill="#8b5cf6" opacity=".12"/>
-  <circle cx="80" cy="570" r="240" fill="#d946ef" opacity=".10"/>
-  <rect x="54" y="52" width="1092" height="526" rx="30" fill="none" stroke="#c084fc" stroke-opacity=".55" stroke-width="3"/>
-  <path d="M90 170 H1110" stroke="url(#shine)" stroke-width="3" opacity=".8"/>
-  <text x="600" y="135" text-anchor="middle" fill="#e9d5ff" font-family="DejaVu Sans, sans-serif" font-size="34" letter-spacing="9">INFINITY STUDIOS</text>
-  <text x="600" y="330" text-anchor="middle" fill="#ffffff" font-family="DejaVu Sans, sans-serif" font-size="112" font-weight="bold" letter-spacing="8">INFINITY</text>
-  <text x="600" y="420" text-anchor="middle" fill="#d8b4fe" font-family="DejaVu Sans, sans-serif" font-size="62" font-weight="bold" letter-spacing="13">PREM-BOT</text>
-  <text x="600" y="500" text-anchor="middle" fill="#f5eaff" font-family="DejaVu Sans, sans-serif" font-size="27" letter-spacing="3">TU ASISTENTE DE WHATSAPP</text>
-  <text x="600" y="550" text-anchor="middle" fill="#f9a8d4" font-family="DejaVu Sans, sans-serif" font-size="25">DEVELOPED WITH LOVE  ♥</text>
-</svg>`;
-
-  await writeFile(BANNER_SVG, svg, 'utf8');
-  await execFileAsync('magick', [BANNER_SVG, BANNER_PNG]);
-  return readFile(BANNER_PNG);
+async function getMessageContent(message) {
+  let content = message.message;
+  while (content?.ephemeralMessage || content?.viewOnceMessage || content?.viewOnceMessageV2) {
+    content = content.ephemeralMessage?.message ??
+      content.viewOnceMessage?.message ??
+      content.viewOnceMessageV2?.message;
+  }
+  return content ?? {};
 }
 
-async function getBanner() {
+async function createPhotoCard(message) {
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) throw new Error('Falta GITHUB_TOKEN en .env');
+
+  const content = await getMessageContent(message);
+  const photo = content.imageMessage;
+  if (!photo) throw new Error('Envía #banner como descripción de una fotografía.');
+
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  if (!allowedTypes.includes(photo.mimetype)) {
+    throw new Error('La fotografía debe ser JPG, PNG o WEBP.');
+  }
+
+  const image = await downloadMediaMessage(
+    message,
+    'buffer',
+    {},
+    { logger, reuploadRequest: globalThis }
+  );
+
+  if (!image?.length || image.length > 10 * 1024 * 1024) {
+    throw new Error('La fotografía debe pesar menos de 10 MB.');
+  }
+
+  await mkdir('auth_info_baileys', { recursive: true });
+  await writeFile(TEMP_INPUT, image);
+
+  await execFileAsync('magick', [
+    TEMP_INPUT,
+    '-auto-orient',
+    '-resize', '1200x630^',
+    '-gravity', 'center',
+    '-extent', '1200x630',
+    '-fill', 'rgba(8,5,20,0.70)',
+    '-draw', 'rectangle 0,390 1200,630',
+    '-font', 'DejaVu-Sans',
+    '-gravity', 'north',
+    '-fill', '#f3e8ff',
+    '-pointsize', '34',
+    '-annotate', '+0+420', 'INFINITY STUDIOS',
+    '-fill', '#ffffff',
+    '-pointsize', '66',
+    '-weight', 'Bold',
+    '-annotate', '+0+475', 'INFINITY PREM-BOT',
+    '-fill', '#f0abfc',
+    '-pointsize', '25',
+    '-weight', 'Normal',
+    '-annotate', '+0+555', 'DEVELOPED WITH LOVE  ♥',
+    '-quality', '88',
+    TEMP_OUTPUT
+  ]);
+
+  const card = await readFile(TEMP_OUTPUT);
+  const filename = `infinity-${Date.now()}.jpg`;
+  const path = `assets/banners/${filename}`;
+  const response = await fetch(
+    `https://api.github.com/repos/${OWNER}/${REPOSITORY}/contents/${path}`,
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json',
+        'User-Agent': 'Infinity-Bots'
+      },
+      body: JSON.stringify({
+        message: 'Upload Infinity Studios banner',
+        content: card.toString('base64')
+      })
+    }
+  );
+
+  const result = await response.json();
+  if (!response.ok || !result.content?.download_url) {
+    throw new Error(result.message || 'GitHub no pudo guardar la tarjeta.');
+  }
+
+  const banner = {
+    url: result.content.download_url,
+    path,
+    updatedAt: new Date().toISOString()
+  };
+  await writeFile(BANNER_INFO, JSON.stringify(banner, null, 2));
+  return banner.url;
+}
+
+async function getSavedBanner() {
   try {
-    return await readFile(BANNER_PNG);
+    const data = JSON.parse(await readFile(BANNER_INFO, 'utf8'));
+    return typeof data.url === 'string' ? data.url : null;
   } catch {
-    return generateBanner();
+    return null;
   }
 }
 
@@ -59,7 +132,6 @@ async function connectToWhatsApp() {
     input: process.stdin,
     output: process.stdout
   });
-
   const ask = (question) =>
     new Promise((resolve) => rl.question(question, resolve));
 
@@ -70,22 +142,16 @@ async function connectToWhatsApp() {
   });
 
   let pairingCodeRequested = false;
-
   sock.ev.on('creds.update', saveCreds);
 
   sock.ev.on('connection.update', async ({ connection, qr, lastDisconnect }) => {
     if (qr && !state.creds.registered && !pairingCodeRequested) {
       pairingCodeRequested = true;
-
       try {
         const phoneNumber = (await ask(
           'Escribe tu WhatsApp con código de país, solo números (Perú: 51 + tu número): '
         )).trim();
-
-        if (!/^\d{8,15}$/.test(phoneNumber)) {
-          throw new Error('Número inválido.');
-        }
-
+        if (!/^\d{8,15}$/.test(phoneNumber)) throw new Error('Número inválido.');
         const code = await sock.requestPairingCode(phoneNumber);
         console.log('\nTu código de vinculación de WhatsApp es:');
         console.log(code);
@@ -105,10 +171,7 @@ async function connectToWhatsApp() {
     if (connection === 'close') {
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       if (statusCode === DisconnectReason.loggedOut) return;
-
-      setTimeout(() => {
-        connectToWhatsApp().catch(() => {});
-      }, 3000);
+      setTimeout(() => connectToWhatsApp().catch(() => {}), 3000);
     }
   });
 
@@ -117,29 +180,43 @@ async function connectToWhatsApp() {
 
     for (const message of messages) {
       if (!message.message) continue;
-
       const jid = message.key.remoteJid;
       if (!jid || jid === 'status@broadcast' || jid.endsWith('@g.us')) continue;
 
+      const content = await getMessageContent(message);
+      const imageMessage = content.imageMessage;
       const incomingText =
-        message.message.conversation ??
-        message.message.extendedTextMessage?.text ??
+        imageMessage?.caption ??
+        content.conversation ??
+        content.extendedTextMessage?.text ??
         '';
       const command = String(incomingText).trim().toLowerCase();
 
       if (command === '#banner') {
-        // Only the linked account itself can regenerate the banner.
         if (!message.key.fromMe) continue;
-
         try {
-          const banner = await generateBanner();
+          if (!imageMessage) {
+            await sock.sendMessage(jid, {
+              text: 'Envía una fotografía con #banner como descripción para crear tu tarjeta.'
+            });
+            continue;
+          }
+          const url = await createPhotoCard(message);
           await sock.sendMessage(jid, {
-            image: banner,
-            caption: '❤️ Tarjeta de INFINITY STUDIOS generada correctamente.'
+            image: { url },
+            caption: '❤️ Tarjeta de INFINITY STUDIOS actualizada. El nuevo banner ya está guardado.'
           });
-        } catch {
+        } catch (error) {
+          const known = [
+            'Falta GITHUB_TOKEN en .env',
+            'Envía #banner como descripción de una fotografía.',
+            'La fotografía debe ser JPG, PNG o WEBP.',
+            'La fotografía debe pesar menos de 10 MB.'
+          ];
           await sock.sendMessage(jid, {
-            text: 'No pude generar la tarjeta. Instala ImageMagick en Termux y vuelve a intentar.'
+            text: known.includes(error.message)
+              ? error.message
+              : 'No pude crear o publicar la tarjeta. Revisa el token de GitHub y que ImageMagick esté instalado en Termux.'
           });
         }
         continue;
@@ -150,8 +227,12 @@ async function connectToWhatsApp() {
 
       if (command === '#menu' || command === '#help') {
         try {
-          const banner = await getBanner();
-          await sock.sendMessage(jid, { image: banner, caption: response });
+          const bannerUrl = await getSavedBanner();
+          if (bannerUrl) {
+            await sock.sendMessage(jid, { image: { url: bannerUrl }, caption: response });
+          } else {
+            await sock.sendMessage(jid, { text: response });
+          }
         } catch {
           await sock.sendMessage(jid, { text: response });
         }
