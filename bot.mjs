@@ -2,10 +2,12 @@ import makeWASocket, {
   DisconnectReason,
   useMultiFileAuthState
 } from '@whiskeysockets/baileys';
+import pino from 'pino';
 import readline from 'node:readline';
 import commands from './src/commands.js';
 
 const { handleCommand } = commands;
+const logger = pino({ level: 'silent' });
 
 async function connectToWhatsApp() {
   const { state, saveCreds } = await useMultiFileAuthState('auth_info_baileys');
@@ -19,6 +21,7 @@ async function connectToWhatsApp() {
 
   const sock = makeWASocket({
     auth: state,
+    logger,
     markOnlineOnConnect: false
   });
 
@@ -27,8 +30,6 @@ async function connectToWhatsApp() {
   sock.ev.on('creds.update', saveCreds);
 
   sock.ev.on('connection.update', async ({ connection, qr, lastDisconnect }) => {
-    // Baileys emits the qr field as the signal that the socket is ready.
-    // We intentionally do not display or render the QR.
     if (qr && !state.creds.registered && !pairingCodeRequested) {
       pairingCodeRequested = true;
 
@@ -37,17 +38,16 @@ async function connectToWhatsApp() {
           'Escribe tu WhatsApp con código de país, solo números (Perú: 51 + tu número): '
         )).trim();
 
-        if (!/^\\d{8,15}$/.test(phoneNumber)) {
+        if (!/^\d{8,15}$/.test(phoneNumber)) {
           throw new Error('Número inválido. Usa solo dígitos e incluye el código de país.');
         }
 
         const code = await sock.requestPairingCode(phoneNumber);
-        console.log('\\nTu código de vinculación de WhatsApp es:');
+        console.log('\nTu código de vinculación de WhatsApp es:');
         console.log(code);
-        console.log('\\nEn WhatsApp: Dispositivos vinculados > Vincular dispositivo > Vincular con número de teléfono.');
+        console.log('\nEn WhatsApp: Dispositivos vinculados > Vincular dispositivo > Vincular con número de teléfono.');
         console.log('Introduce el código antes de que caduque.');
-      } catch (error) {
-        console.error('No se pudo generar el código de vinculación:', error.message);
+      } catch {
         pairingCodeRequested = false;
       } finally {
         rl.close();
@@ -55,7 +55,7 @@ async function connectToWhatsApp() {
     }
 
     if (connection === 'open') {
-      console.log('Infinity-Bots está conectado a WhatsApp.');
+      console.log('Infinity-Bots está funcionando.');
       rl.close();
     }
 
@@ -63,13 +63,11 @@ async function connectToWhatsApp() {
       const statusCode = lastDisconnect?.error?.output?.statusCode;
 
       if (statusCode === DisconnectReason.loggedOut) {
-        console.log('La sesión se cerró. Debes vincular el dispositivo nuevamente.');
         return;
       }
 
-      console.log('Conexión perdida. Reintentando en 3 segundos...');
       setTimeout(() => {
-        connectToWhatsApp().catch(console.error);
+        connectToWhatsApp().catch(() => {});
       }, 3000);
     }
   });
@@ -78,7 +76,6 @@ async function connectToWhatsApp() {
     if (type !== 'notify' && type !== 'append') return;
 
     for (const message of messages) {
-      // Also accept commands sent from the linked WhatsApp account itself.
       if (!message.message) continue;
 
       const jid = message.key.remoteJid;
@@ -94,12 +91,11 @@ async function connectToWhatsApp() {
 
       try {
         await sock.sendMessage(jid, { text: response });
-        console.log(`Respondido ${incomingText.trim()} a ${jid}`);
-      } catch (error) {
-        console.error('No se pudo enviar la respuesta:', error);
+      } catch {
+        // Los errores técnicos no se muestran en Termux.
       }
     }
   });
 }
 
-connectToWhatsApp().catch(console.error);
+connectToWhatsApp().catch(() => {});
