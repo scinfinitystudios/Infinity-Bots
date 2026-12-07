@@ -14,8 +14,6 @@ import commands from './src/commands.js';
 const { handleCommand } = commands;
 const logger = pino({ level: 'silent' });
 const execFileAsync = promisify(execFile);
-const OWNER = 'scinfinitystudios';
-const REPOSITORY = 'Infinity-Bots';
 const BANNER_INFO = 'auth_info_baileys/banner.json';
 const TEMP_INPUT = 'auth_info_baileys/banner-input';
 const TEMP_OUTPUT = 'auth_info_baileys/banner-card.jpg';
@@ -31,9 +29,6 @@ async function getMessageContent(message) {
 }
 
 async function createPhotoCard(message, sock) {
-  const token = process.env.GITHUB_TOKEN;
-  if (!token) throw new Error('Falta GITHUB_TOKEN en .env');
-
   const content = await getMessageContent(message);
   const photo = content.imageMessage;
   if (!photo) throw new Error('Envía #banner como descripción de una fotografía.');
@@ -83,34 +78,27 @@ async function createPhotoCard(message, sock) {
   ]);
 
   const card = await readFile(TEMP_OUTPUT);
-  const filename = `infinity-${Date.now()}.jpg`;
-  const path = `assets/banners/${filename}`;
-  const response = await fetch(
-    `https://api.github.com/repos/${OWNER}/${REPOSITORY}/contents/${path}`,
-    {
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        'Content-Type': 'application/json',
-        'User-Agent': 'Infinity-Bots'
-      },
-      body: JSON.stringify({
-        message: 'Upload Infinity Studios banner',
-        content: card.toString('base64')
-      })
-    }
+  const form = new FormData();
+  form.append('reqtype', 'fileupload');
+  form.append(
+    'fileToUpload',
+    new Blob([card], { type: 'image/jpeg' }),
+    `infinity-${Date.now()}.jpg`
   );
 
-  const result = await response.json();
-  if (!response.ok || !result.content?.download_url) {
-    throw new Error(result.message || 'GitHub no pudo guardar la tarjeta.');
+  const response = await fetch('https://catbox.moe/user/api.php', {
+    method: 'POST',
+    body: form,
+    headers: { 'User-Agent': 'Infinity-Bots' }
+  });
+  const url = (await response.text()).trim();
+
+  if (!response.ok || !/^https:\/\/files\.catbox\.moe\/[A-Za-z0-9]+\.(jpg|jpeg)$/i.test(url)) {
+    throw new Error('El alojamiento de imágenes no pudo publicar la tarjeta. Inténtalo de nuevo.');
   }
 
   const banner = {
-    url: result.content.download_url,
-    path,
+    url,
     updatedAt: new Date().toISOString()
   };
   await writeFile(BANNER_INFO, JSON.stringify(banner, null, 2));
@@ -208,15 +196,15 @@ async function connectToWhatsApp() {
           });
         } catch (error) {
           const known = [
-            'Falta GITHUB_TOKEN en .env',
             'Envía #banner como descripción de una fotografía.',
             'La fotografía debe ser JPG, PNG o WEBP.',
-            'La fotografía debe pesar menos de 10 MB.'
+            'La fotografía debe pesar menos de 10 MB.',
+            'El alojamiento de imágenes no pudo publicar la tarjeta. Inténtalo de nuevo.'
           ];
           await sock.sendMessage(jid, {
             text: known.includes(error.message)
               ? error.message
-              : 'No pude crear o publicar la tarjeta. Revisa el token de GitHub y que ImageMagick esté instalado en Termux.'
+              : 'No pude crear la tarjeta. Comprueba que ImageMagick y la fuente DejaVu-Sans estén instalados.'
           });
         }
         continue;
