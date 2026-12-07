@@ -1,15 +1,14 @@
 const MAIN_MENU = [
-  "🤖 *INFINITY-BOT*",
-  "",
-  "¡Hola! 👋 Bienvenido a Infinity-Bot.",
-  "",
-  "*Menú principal*",
-  "",
-  "Por ahora, estos son los comandos disponibles:",
-  "• #menu — Mostrar este menú.",
-  "• #help — Mostrar este mismo menú.",
-  "",
-  "_Infinity-Bots · Versión 1.0_",
+  "¡𝐇𝐨𝐥𝐚! 𝐒𝐨𝐲 Infinity (𝐏𝐫𝐞𝐦-𝐁𝐨𝐭)",
+  "ᴀǫᴜɪ ᴛɪᴇɴᴇs ʟᴀ ʟɪsᴛᴀ ᴅᴇ ᴄᴏᴍᴀɴᴅᴏs",
+  "╭┈ ↷",
+  "│ ✐ 𝓓𝓮𝓿𝓮𝓵𝓸𝓹𝓮𝓭 𝓫𝔂 INFINITY",
+  "STUDIOS ❤️",
+  "│ ✐ ꒷ꕤ💎ദ ᴄᴏᴍᴀɴᴅᴏs ෴",
+  "│ https://sc-latam-community.vercel.app/",
+  "│ ✐ ꒷ꕤ💎ദ ᴄᴀɴᴀʟ ᴏғɪᴄɪᴀʟ ෴",
+  "│ https://whatsapp.com/channel/0029VbDvqFuJUM2XckjfVR2r",
+  "╰─────────────────",
 ].join("\n");
 
 function handleCommand(message) {
