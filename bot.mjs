@@ -37,14 +37,14 @@ async function connectToWhatsApp() {
           'Escribe tu WhatsApp con código de país, solo números (Perú: 51 + tu número): '
         )).trim();
 
-        if (!/^\d{8,15}$/.test(phoneNumber)) {
+        if (!/^\\d{8,15}$/.test(phoneNumber)) {
           throw new Error('Número inválido. Usa solo dígitos e incluye el código de país.');
         }
 
         const code = await sock.requestPairingCode(phoneNumber);
-        console.log('\nTu código de vinculación de WhatsApp es:');
+        console.log('\\nTu código de vinculación de WhatsApp es:');
         console.log(code);
-        console.log('\nEn WhatsApp: Dispositivos vinculados > Vincular dispositivo > Vincular con número de teléfono.');
+        console.log('\\nEn WhatsApp: Dispositivos vinculados > Vincular dispositivo > Vincular con número de teléfono.');
         console.log('Introduce el código antes de que caduque.');
       } catch (error) {
         console.error('No se pudo generar el código de vinculación:', error.message);
@@ -75,10 +75,11 @@ async function connectToWhatsApp() {
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') return;
+    if (type !== 'notify' && type !== 'append') return;
 
     for (const message of messages) {
-      if (!message.message || message.key.fromMe) continue;
+      // Also accept commands sent from the linked WhatsApp account itself.
+      if (!message.message) continue;
 
       const jid = message.key.remoteJid;
       if (!jid || jid === 'status@broadcast' || jid.endsWith('@g.us')) continue;
