@@ -41,7 +41,7 @@ async function detectContentCrop(inputPath, duration = 8) {
     '-vf', 'cropdetect=limit=0.06:round=2:reset=0',
     '-an', '-f', 'null', '-'
   ]);
-  const matches = [...result.stderr.matchAll(/crop=(\\d+:\\d+:\\d+:\\d+)/g)];
+  const matches = [...result.stderr.matchAll(/crop=(\d+:\d+:\d+:\d+)/g)];
   return matches.length ? matches[matches.length - 1][1] : null;
 }
 
