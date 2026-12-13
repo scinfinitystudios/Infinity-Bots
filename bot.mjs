@@ -39,7 +39,7 @@ async function detectContentCrop(inputPath, duration = 8) {
     '-hide_banner', '-loglevel', 'info',
     '-i', inputPath,
     '-t', String(duration),
-    '-vf', 'cropdetect=limit=0.03:round=2:reset=0:skip=0',
+    '-vf', 'cropdetect=limit=0.15:round=2:reset=0:skip=0',
     '-an', '-sn', '-dn', '-f', 'null', '-'
   ]);
 
