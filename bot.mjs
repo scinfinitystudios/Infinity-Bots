@@ -139,6 +139,31 @@ async function getSavedBanner() {
   }
 }
 
+async function getMenuLinkPreview() {
+  const communityUrl = 'https://sc-latam-community.vercel.app/';
+  const bannerUrl = await getSavedBanner();
+  let jpegThumbnail;
+
+  if (bannerUrl) {
+    try {
+      const response = await fetch(bannerUrl);
+      if (response.ok) {
+        jpegThumbnail = Buffer.from(await response.arrayBuffer());
+      }
+    } catch {
+      // El menú seguirá funcionando aunque no se pueda descargar la miniatura.
+    }
+  }
+
+  return {
+    'matched-text': communityUrl,
+    title: BOT_TYPE === 'sub-bot' ? 'INFINITY SUB-BOT' : 'INFINITY PREM-BOT',
+    description: 'INFINITY STUDIOS | Lista de comandos y comunidad oficial.',
+    previewType: 0,
+    ...(jpegThumbnail ? { jpegThumbnail } : {})
+  };
+}
+
 async function connectToWhatsApp() {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   const rl = readline.createInterface({
@@ -216,8 +241,7 @@ async function connectToWhatsApp() {
           }
           const url = await createPhotoCard(message, sock);
           await sock.sendMessage(jid, {
-            image: { url },
-            caption: '❤️ Tarjeta de INFINITY STUDIOS actualizada. El nuevo banner ya está guardado.'
+            text: '❤️ Tarjeta de INFINITY STUDIOS actualizada. La miniatura ya está guardada para la vista previa del menú.'
           });
         } catch (error) {
           const known = [
@@ -239,12 +263,8 @@ async function connectToWhatsApp() {
 
       if (command === '#menu' || command === '#help') {
         try {
-          const bannerUrl = await getSavedBanner();
-          if (bannerUrl) {
-            await sock.sendMessage(jid, { image: { url: bannerUrl }, caption: response });
-          } else {
-            await sock.sendMessage(jid, { text: response });
-          }
+          const linkPreview = await getMenuLinkPreview();
+          await sock.sendMessage(jid, { text: response, linkPreview });
         } catch {
           await sock.sendMessage(jid, { text: response });
         }
