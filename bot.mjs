@@ -90,6 +90,88 @@ async function createSticker(message, sock, content) {
   }
 }
 
+
+async function createSoundSticker(message, sock, content) {
+  const video = content.videoMessage;
+  if (!video) {
+    throw new Error('Envía un video con #saudio como descripción.');
+  }
+
+  const media = await downloadMediaMessage(
+    message,
+    'buffer',
+    {},
+    { logger, reuploadRequest: sock.updateMediaMessage }
+  );
+  if (!media?.length || media.length > 25 * 1024 * 1024) {
+    throw new Error('El video debe pesar menos de 25 MB.');
+  }
+
+  await mkdir(AUTH_DIR, { recursive: true });
+  const id = `sound-sticker-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const inputPath = `${AUTH_DIR}/${id}-input`;
+  const stickerPath = `${AUTH_DIR}/${id}.webp`;
+  const soundPath = `${AUTH_DIR}/${id}.opus`;
+
+  try {
+    await writeFile(inputPath, media);
+
+    const audioTrack = await execFileAsync('ffprobe', [
+      '-v', 'error',
+      '-select_streams', 'a:0',
+      '-show_entries', 'stream=codec_type',
+      '-of', 'csv=p=0',
+      inputPath
+    ]);
+    if (!audioTrack.stdout.trim()) {
+      throw new Error('El video no tiene una pista de audio.');
+    }
+
+    // El sticker y el sonido usan el mismo fragmento inicial de 8 segundos.
+    await Promise.all([
+      execFileAsync('ffmpeg', [
+        '-y', '-i', inputPath,
+        '-t', '8',
+        '-vf', 'fps=15,scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=yuva420p',
+        '-an', '-loop', '0', '-c:v', 'libwebp_anim',
+        '-q:v', '60', '-compression_level', '6',
+        '-f', 'webp', stickerPath
+      ]),
+      execFileAsync('ffmpeg', [
+        '-y', '-i', inputPath,
+        '-t', '8',
+        '-map', '0:a:0', '-vn',
+        '-ac', '1', '-ar', '48000',
+        '-c:a', 'libopus', '-b:a', '32k',
+        '-application', 'audio',
+        '-map_metadata', '-1',
+        '-f', 'ogg', soundPath
+      ])
+    ]);
+
+    const [sticker, sound] = await Promise.all([
+      readFile(stickerPath),
+      readFile(soundPath)
+    ]);
+
+    if (sticker.length > 1024 * 1024) {
+      throw new Error('El sticker animado supera 1 MB. Prueba con un video más corto.');
+    }
+    if (sound.length > 1024 * 1024) {
+      throw new Error('El audio supera 1 MB. Prueba con un video más corto.');
+    }
+
+    return { sticker, sound };
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      throw new Error('No encuentro FFmpeg o FFprobe. Instálalos en Termux con: pkg install ffmpeg');
+    }
+    throw error;
+  } finally {
+    await Promise.all([inputPath, stickerPath, soundPath].map(file => unlink(file).catch(() => {})));
+  }
+}
+
 async function createPhotoCard(message, sock) {
   const content = await getMessageContent(message);
   const photo = content.imageMessage;
@@ -319,24 +401,26 @@ async function connectToWhatsApp() {
       if (command === '#saudio') {
         if (!videoMessage) {
           await sock.sendMessage(jid, {
-            text: 'Envía un video con #saudio como descripción para conservar su audio.'
+            text: 'Envía un video con #saudio como descripción para crear un sticker con su audio original.'
           });
           continue;
         }
         try {
-          const video = await downloadMediaMessage(
-            message,
-            'buffer',
-            {},
-            { logger, reuploadRequest: sock.updateMediaMessage }
-          );
+          const { sticker, sound } = await createSoundSticker(message, sock, content);
+          await sock.sendMessage(jid, { sticker, sound });
+        } catch (error) {
+          const knownErrors = [
+            'Envía un video con #saudio como descripción.',
+            'El video debe pesar menos de 25 MB.',
+            'El video no tiene una pista de audio.',
+            'El sticker animado supera 1 MB. Prueba con un video más corto.',
+            'El audio supera 1 MB. Prueba con un video más corto.',
+            'No encuentro FFmpeg o FFprobe. Instálalos en Termux con: pkg install ffmpeg'
+          ];
           await sock.sendMessage(jid, {
-            video,
-            mimetype: videoMessage.mimetype || 'video/mp4'
-          });
-        } catch {
-          await sock.sendMessage(jid, {
-            text: 'No pude reenviar el video. Inténtalo con otro archivo.'
+            text: knownErrors.includes(error.message)
+              ? error.message
+              : 'No pude crear el sticker con sonido. Prueba con otro video.'
           });
         }
         continue;
