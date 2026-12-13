@@ -56,28 +56,16 @@ async function createPhotoCard(message, sock) {
   await mkdir('auth_info_baileys', { recursive: true });
   await writeFile(TEMP_INPUT, image);
 
+  // Mantener la imagen original limpia: el título y la descripción
+  // se muestran como metadatos de la tarjeta de enlace, no sobre la imagen.
   await execFileAsync('magick', [
     TEMP_INPUT,
     '-auto-orient',
     '-resize', '1200x630^',
     '-gravity', 'center',
     '-extent', '1200x630',
-    '-fill', 'rgba(8,5,20,0.70)',
-    '-draw', 'rectangle 0,390 1200,630',
-    '-font', 'DejaVu-Sans',
-    '-gravity', 'north',
-    '-fill', '#f3e8ff',
-    '-pointsize', '34',
-    '-annotate', '+0+420', 'INFINITY STUDIOS',
-    '-fill', '#ffffff',
-    '-pointsize', '66',
-    '-weight', 'Bold',
-    '-annotate', '+0+475', 'INFINITY PREM-BOT',
-    '-fill', '#f0abfc',
-    '-pointsize', '25',
-    '-weight', 'Normal',
-    '-annotate', '+0+555', 'DEVELOPED WITH LOVE  ♥',
-    '-quality', '88',
+    '-strip',
+    '-quality', '90',
     TEMP_OUTPUT
   ]);
 
