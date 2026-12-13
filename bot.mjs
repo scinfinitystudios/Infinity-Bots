@@ -6,7 +6,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import readline from 'node:readline';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, unlink } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import 'dotenv/config';
@@ -30,6 +30,64 @@ async function getMessageContent(message) {
       content.viewOnceMessageV2?.message;
   }
   return content ?? {};
+}
+
+async function createSticker(message, sock, content) {
+  const image = content.imageMessage;
+  const video = content.videoMessage;
+  if (!image && !video) {
+    throw new Error('Envía una foto o un video con #s como descripción.');
+  }
+
+  const media = await downloadMediaMessage(
+    message,
+    'buffer',
+    {},
+    { logger, reuploadRequest: sock.updateMediaMessage }
+  );
+  if (!media?.length || media.length > 25 * 1024 * 1024) {
+    throw new Error('El archivo debe pesar menos de 25 MB.');
+  }
+
+  await mkdir(AUTH_DIR, { recursive: true });
+  const id = `sticker-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const inputPath = `${AUTH_DIR}/${id}-input`;
+  const outputPath = `${AUTH_DIR}/${id}.webp`;
+
+  try {
+    await writeFile(inputPath, media);
+    const args = video
+      ? [
+          '-y', '-i', inputPath,
+          '-t', '8',
+          '-vf', 'fps=15,scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=yuva420p',
+          '-an', '-loop', '0', '-c:v', 'libwebp_anim',
+          '-q:v', '65', '-compression_level', '6',
+          outputPath
+        ]
+      : [
+          '-y', '-i', inputPath,
+          '-frames:v', '1',
+          '-vf', 'scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=yuva420p',
+          '-an', '-c:v', 'libwebp', '-quality', '80',
+          '-compression_level', '6',
+          outputPath
+        ];
+
+    await execFileAsync('ffmpeg', args);
+    const sticker = await readFile(outputPath);
+    if (sticker.length > 1024 * 1024) {
+      throw new Error('El sticker supera 1 MB. Prueba con una foto o un video más corto.');
+    }
+    return sticker;
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      throw new Error('No encuentro FFmpeg. Instálalo en Termux con: pkg install ffmpeg');
+    }
+    throw error;
+  } finally {
+    await Promise.all([inputPath, outputPath].map(file => unlink(file).catch(() => {})));
+  }
 }
 
 async function createPhotoCard(message, sock) {
@@ -232,12 +290,57 @@ async function connectToWhatsApp() {
 
       const content = await getMessageContent(message);
       const imageMessage = content.imageMessage;
+      const videoMessage = content.videoMessage;
+      const mediaMessage = imageMessage || videoMessage;
       const incomingText =
-        imageMessage?.caption ??
+        mediaMessage?.caption ??
         content.conversation ??
         content.extendedTextMessage?.text ??
         '';
       const command = String(incomingText).trim().toLowerCase();
+
+      if (command === '#s') {
+        try {
+          const sticker = await createSticker(message, sock, content);
+          await sock.sendMessage(jid, { sticker });
+        } catch (error) {
+          await sock.sendMessage(jid, {
+            text: error.message.startsWith('Envía ') ||
+              error.message.startsWith('El archivo ') ||
+              error.message.startsWith('El sticker ') ||
+              error.message.startsWith('No encuentro FFmpeg')
+              ? error.message
+              : 'No pude crear el sticker. Comprueba que FFmpeg esté instalado y que el archivo sea compatible.'
+          });
+        }
+        continue;
+      }
+
+      if (command === '#saudio') {
+        if (!videoMessage) {
+          await sock.sendMessage(jid, {
+            text: 'Envía un video con #saudio como descripción para conservar su audio.'
+          });
+          continue;
+        }
+        try {
+          const video = await downloadMediaMessage(
+            message,
+            'buffer',
+            {},
+            { logger, reuploadRequest: sock.updateMediaMessage }
+          );
+          await sock.sendMessage(jid, {
+            video,
+            mimetype: videoMessage.mimetype || 'video/mp4'
+          });
+        } catch {
+          await sock.sendMessage(jid, {
+            text: 'No pude reenviar el video. Inténtalo con otro archivo.'
+          });
+        }
+        continue;
+      }
 
       if (command === '#banner') {
         if (!message.key.fromMe) continue;
