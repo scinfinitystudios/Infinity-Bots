@@ -5,7 +5,7 @@ const MAIN_MENU = [
   "│ ✐ 𝓓𝓮𝓿𝓮𝓵𝓸𝓹𝓮𝓭 𝓫𝔂 INFINITY",
   "STUDIOS ❤️",
   "│ ✐ ꒷ꕤ💎ദ ᴄᴏᴍᴀɴᴅᴏs ෴",
-  "│ https://sc-latam-community.vercel.app/",
+  "│ https://scinfinitystudios.github.io/INFINITY-STUDIOS/",
   "│ ✐ ꒷ꕤ💎ദ ᴄᴀɴᴀʟ ᴏғɪᴄɪᴀʟ ෴",
   "│ https://whatsapp.com/channel/0029VbDvqFuJUM2XckjfVR2r",
   "╰─────────────────",
