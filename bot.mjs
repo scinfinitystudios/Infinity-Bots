@@ -161,7 +161,19 @@ async function createSoundSticker(message, sock, content) {
       throw new Error('El audio supera 1 MB. Prueba con un video más corto.');
     }
 
-    return { sticker, sound };
+    const [stickerMessage, audioMessage] = await Promise.all([
+      prepareWAMessageMedia(
+        { sticker, isAnimated: true },
+        { upload: sock.waUploadToServer, logger }
+      ),
+      prepareWAMessageMedia(
+        { audio: sound, mimetype: 'audio/ogg; codecs=opus', ptt: false },
+        { upload: sock.waUploadToServer, logger }
+      )
+    ]);
+
+    stickerMessage.stickerMessage.audioMessage = audioMessage.audioMessage;
+    return { audioStickerMessage: { message: stickerMessage } };
   } catch (error) {
     if (error.code === 'ENOENT') {
       throw new Error('No encuentro FFmpeg o FFprobe. Instálalos en Termux con: pkg install ffmpeg');
@@ -406,8 +418,8 @@ async function connectToWhatsApp() {
           continue;
         }
         try {
-          const { sticker, sound } = await createSoundSticker(message, sock, content);
-          await sock.sendMessage(jid, { sticker, sound });
+          const soundStickerMessage = await createSoundSticker(message, sock, content);
+          await sock.relayMessage(jid, soundStickerMessage, {});
         } catch (error) {
           const knownErrors = [
             'Envía un video con #saudio como descripción.',
