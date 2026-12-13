@@ -168,7 +168,13 @@ async function getMenuLinkPreview(sock) {
     description: 'INFINITY STUDIOS | Lista de comandos y comunidad oficial.',
     previewType: 0,
     ...(jpegThumbnail ? { jpegThumbnail } : {}),
-    ...(highQualityThumbnail ? { highQualityThumbnail } : {})
+    ...(highQualityThumbnail ? { highQualityThumbnail } : {}),
+    ...(highQualityThumbnail ? {
+      linkPreviewMetadata: {
+        linkMediaDuration: 0,
+        socialMediaPostType: 4
+      }
+    } : {})
   };
 }
 
