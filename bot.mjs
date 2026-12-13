@@ -239,7 +239,7 @@ async function connectToWhatsApp() {
             });
             continue;
           }
-          const url = await createPhotoCard(message, sock);
+          await createPhotoCard(message, sock);
           await sock.sendMessage(jid, {
             text: '❤️ Tarjeta de INFINITY STUDIOS actualizada. La miniatura ya está guardada para la vista previa del menú.'
           });
