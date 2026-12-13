@@ -33,13 +33,12 @@ async function getMessageContent(message) {
 }
 
 async function detectContentCrop(inputPath, duration = 8) {
-  // Analiza varios fotogramas y usa el recorte que más se repite.
-  // Un umbral bajo también detecta bandas negras que no son negro absoluto.
+  // Muestrea a 1 fotograma por segundo para acelerar la detección.
   const result = await execFileAsync('ffmpeg', [
     '-hide_banner', '-loglevel', 'info',
     '-i', inputPath,
     '-t', String(duration),
-    '-vf', 'cropdetect=limit=0.15:round=2:reset=0:skip=0',
+    '-vf', 'fps=1,cropdetect=limit=0.15:round=2:reset=0:skip=0',
     '-an', '-sn', '-dn', '-f', 'null', '-'
   ]);
 
@@ -449,9 +448,13 @@ async function connectToWhatsApp() {
           continue;
         }
         try {
+          // Reacción temporal para indicar que el video se está procesando.
+          await sock.sendMessage(jid, { react: { text: '⏳', key: message.key } });
           const soundStickerMessage = await createSoundSticker(message, sock, content);
           await sock.relayMessage(jid, soundStickerMessage, {});
+          await sock.sendMessage(jid, { react: { text: '✅', key: message.key } });
         } catch (error) {
+          await sock.sendMessage(jid, { react: { text: '⚠️', key: message.key } }).catch(() => {});
           const knownErrors = [
             'Envía un video con #saudio como descripción.',
             'El video debe pesar menos de 25 MB.',
