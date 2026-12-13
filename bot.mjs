@@ -156,6 +156,10 @@ async function getMenuLinkPreview(sock) {
           { upload: sock.waUploadToServer, mediaTypeOverride: 'thumbnail-link' }
         );
         highQualityThumbnail = prepared.imageMessage;
+        // La miniatura de enlace debe declarar sus dimensiones reales para que
+        // WhatsApp pueda renderizar el formato grande en lugar del compacto.
+        highQualityThumbnail.width = 1200;
+        highQualityThumbnail.height = 630;
       }
     } catch {
       // El menú seguirá funcionando aunque no se pueda subir la miniatura grande.
