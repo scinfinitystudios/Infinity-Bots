@@ -32,6 +32,24 @@ async function getMessageContent(message) {
   return content ?? {};
 }
 
+async function detectContentCrop(inputPath, duration = 8) {
+  // Detecta y elimina bandas negras que ya vienen dentro del archivo original.
+  const result = await execFileAsync('ffmpeg', [
+    '-hide_banner', '-loglevel', 'info',
+    '-i', inputPath,
+    '-t', String(duration),
+    '-vf', 'cropdetect=limit=0.06:round=2:reset=0',
+    '-an', '-f', 'null', '-'
+  ]);
+  const matches = [...result.stderr.matchAll(/crop=(\\d+:\\d+:\\d+:\\d+)/g)];
+  return matches.length ? matches[matches.length - 1][1] : null;
+}
+
+function stickerVideoFilter(crop) {
+  const trim = crop ? `crop=${crop},` : '';
+  return `${trim}fps=15,scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,setsar=1,format=yuva420p`;
+}
+
 async function createSticker(message, sock, content) {
   const image = content.imageMessage;
   const video = content.videoMessage;
@@ -56,11 +74,13 @@ async function createSticker(message, sock, content) {
 
   try {
     await writeFile(inputPath, media);
+    const crop = await detectContentCrop(inputPath, video ? 8 : 1);
+    const filter = stickerVideoFilter(crop);
     const args = video
       ? [
           '-y', '-i', inputPath,
           '-t', '8',
-          '-vf', 'fps=15,scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=yuva420p',
+          '-vf', filter,
           '-an', '-loop', '0', '-c:v', 'libwebp_anim',
           '-q:v', '65', '-compression_level', '6',
           outputPath
@@ -68,7 +88,7 @@ async function createSticker(message, sock, content) {
       : [
           '-y', '-i', inputPath,
           '-frames:v', '1',
-          '-vf', 'scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=yuva420p',
+          '-vf', filter.replace('fps=15,', ''),
           '-an', '-c:v', 'libwebp', '-quality', '80',
           '-compression_level', '6',
           outputPath
@@ -132,7 +152,7 @@ async function createSoundSticker(message, sock, content) {
       execFileAsync('ffmpeg', [
         '-y', '-i', inputPath,
         '-t', '8',
-        '-vf', 'fps=15,scale=512:512:force_original_aspect_ratio=decrease:flags=lanczos,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=yuva420p',
+        '-vf', stickerVideoFilter(await detectContentCrop(inputPath, 8)),
         '-an', '-loop', '0', '-c:v', 'libwebp_anim',
         '-q:v', '60', '-compression_level', '6',
         '-f', 'webp', stickerPath
