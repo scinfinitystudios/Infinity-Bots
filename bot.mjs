@@ -400,7 +400,7 @@ async function connectToWhatsApp() {
     for (const message of messages) {
       if (!message.message) continue;
       const jid = message.key.remoteJid;
-      if (!jid || jid === 'status@broadcast' || jid.endsWith('@g.us')) continue;
+      if (!jid || jid === 'status@broadcast') continue;
 
       const content = await getMessageContent(message);
       const imageMessage = content.imageMessage;
