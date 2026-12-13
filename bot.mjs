@@ -32,8 +32,8 @@ async function getMessageContent(message) {
   return content ?? {};
 }
 
-async function detectContentCrop(inputPath, duration = 8) {
-  // Muestrea a 1 fotograma por segundo para acelerar la detección.
+async function detectContentCrop(inputPath, duration = 2) {
+  // Solo analiza los primeros segundos: evita recorrer todo el video dos veces.
   const result = await execFileAsync('ffmpeg', [
     '-hide_banner', '-loglevel', 'info',
     '-i', inputPath,
@@ -157,26 +157,28 @@ async function createSoundSticker(message, sock, content) {
       throw new Error('El video no tiene una pista de audio.');
     }
 
-    // El sticker y el sonido usan el mismo fragmento inicial de 8 segundos.
-    await Promise.all([
-      execFileAsync('ffmpeg', [
-        '-y', '-i', inputPath,
-        '-t', '8',
-        '-vf', stickerVideoFilter(await detectContentCrop(inputPath, 8)),
-        '-an', '-loop', '0', '-c:v', 'libwebp_anim',
-        '-q:v', '60', '-compression_level', '6',
-        '-f', 'webp', stickerPath
-      ]),
-      execFileAsync('ffmpeg', [
-        '-y', '-i', inputPath,
-        '-t', '8',
-        '-map', '0:a:0', '-vn',
-        '-ac', '1', '-ar', '48000',
-        '-c:a', 'libopus', '-b:a', '32k',
-        '-application', 'audio',
-        '-map_metadata', '-1',
-        '-f', 'ogg', soundPath
-      ])
+    // Analiza el recorte mientras FFmpeg extrae el audio, en paralelo.
+    const audioJob = execFileAsync('ffmpeg', [
+      '-y', '-i', inputPath,
+      '-t', '8',
+      '-map', '0:a:0', '-vn',
+      '-ac', '1', '-ar', '48000',
+      '-c:a', 'libopus', '-b:a', '32k',
+      '-application', 'audio',
+      '-map_metadata', '-1',
+      '-f', 'ogg', soundPath
+    ]);
+    const cropJob = detectContentCrop(inputPath, 2);
+    const [crop] = await Promise.all([cropJob, audioJob]).then(([detectedCrop]) => [detectedCrop]);
+
+    // Menos fotogramas y compresión optimizada para acelerar la animación.
+    await execFileAsync('ffmpeg', [
+      '-y', '-i', inputPath,
+      '-t', '8',
+      '-vf', stickerVideoFilter(crop).replace('fps=15', 'fps=12'),
+      '-an', '-loop', '0', '-c:v', 'libwebp_anim',
+      '-q:v', '50', '-compression_level', '4',
+      '-f', 'webp', stickerPath
     ]);
 
     const [sticker, sound] = await Promise.all([
