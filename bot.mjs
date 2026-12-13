@@ -109,11 +109,14 @@ async function createPhotoCard(message, sock) {
     throw new Error(`GitHub no pudo guardar el banner (HTTP ${upload.status}): ${detail.message || 'revisa el token y los permisos Contents: write'}`);
   }
 
-  const url = `https://raw.githubusercontent.com/${owner}/${repository}/${branch}/${path}`;
+  // Añadir una versión única a la URL evita que WhatsApp reutilice
+  // la miniatura antigua después de reemplazar el banner.
+  const updatedAt = new Date().toISOString();
+  const url = `https://raw.githubusercontent.com/${owner}/${repository}/${branch}/${path}?v=${Date.now()}`;
 
   const banner = {
     url,
-    updatedAt: new Date().toISOString()
+    updatedAt
   };
   await writeFile(BANNER_INFO, JSON.stringify(banner, null, 2));
   return banner.url;
