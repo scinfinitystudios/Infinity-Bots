@@ -1,7 +1,8 @@
 import makeWASocket, {
   DisconnectReason,
   useMultiFileAuthState,
-  downloadMediaMessage
+  downloadMediaMessage,
+  prepareWAMessageMedia
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import readline from 'node:readline';
@@ -139,19 +140,25 @@ async function getSavedBanner() {
   }
 }
 
-async function getMenuLinkPreview() {
+async function getMenuLinkPreview(sock) {
   const communityUrl = 'https://sc-latam-community.vercel.app/';
   const bannerUrl = await getSavedBanner();
   let jpegThumbnail;
+  let highQualityThumbnail;
 
   if (bannerUrl) {
     try {
       const response = await fetch(bannerUrl);
       if (response.ok) {
         jpegThumbnail = Buffer.from(await response.arrayBuffer());
+        const prepared = await prepareWAMessageMedia(
+          { image: jpegThumbnail },
+          { upload: sock.waUploadToServer, mediaTypeOverride: 'thumbnail-link' }
+        );
+        highQualityThumbnail = prepared.imageMessage;
       }
     } catch {
-      // El menú seguirá funcionando aunque no se pueda descargar la miniatura.
+      // El menú seguirá funcionando aunque no se pueda subir la miniatura grande.
     }
   }
 
@@ -160,7 +167,8 @@ async function getMenuLinkPreview() {
     title: BOT_TYPE === 'sub-bot' ? 'INFINITY SUB-BOT' : 'INFINITY PREM-BOT',
     description: 'INFINITY STUDIOS | Lista de comandos y comunidad oficial.',
     previewType: 0,
-    ...(jpegThumbnail ? { jpegThumbnail } : {})
+    ...(jpegThumbnail ? { jpegThumbnail } : {}),
+    ...(highQualityThumbnail ? { highQualityThumbnail } : {})
   };
 }
 
@@ -263,7 +271,7 @@ async function connectToWhatsApp() {
 
       if (command === '#menu' || command === '#help') {
         try {
-          const linkPreview = await getMenuLinkPreview();
+          const linkPreview = await getMenuLinkPreview(sock);
           await sock.sendMessage(jid, { text: response, linkPreview });
         } catch {
           await sock.sendMessage(jid, { text: response });
