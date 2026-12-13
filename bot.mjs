@@ -132,7 +132,7 @@ async function getSavedBanner() {
 }
 
 async function getMenuLinkPreview(sock) {
-  const communityUrl = 'https://sc-latam-community.vercel.app/';
+  const communityUrl = 'https://scinfinitystudios.github.io/INFINITY-STUDIOS/';
   const bannerUrl = await getSavedBanner();
   let jpegThumbnail;
   let highQualityThumbnail;
@@ -159,8 +159,8 @@ async function getMenuLinkPreview(sock) {
 
   return {
     'matched-text': communityUrl,
-    title: BOT_TYPE === 'sub-bot' ? 'INFINITY SUB-BOT' : 'INFINITY PREM-BOT',
-    description: 'INFINITY STUDIOS | Lista de comandos y comunidad oficial.',
+    title: sock.user?.name || 'INFINITY STUDIOS',
+    description: 'SC LATAM Community | Made with ♥️ by InfinityStudios.',
     previewType: 0,
     ...(jpegThumbnail ? { jpegThumbnail } : {}),
     ...(highQualityThumbnail ? { highQualityThumbnail } : {}),
