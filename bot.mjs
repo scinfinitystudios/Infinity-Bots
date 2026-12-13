@@ -33,16 +33,27 @@ async function getMessageContent(message) {
 }
 
 async function detectContentCrop(inputPath, duration = 8) {
-  // Detecta y elimina bandas negras que ya vienen dentro del archivo original.
+  // Analiza varios fotogramas y usa el recorte que más se repite.
+  // Un umbral bajo también detecta bandas negras que no son negro absoluto.
   const result = await execFileAsync('ffmpeg', [
     '-hide_banner', '-loglevel', 'info',
     '-i', inputPath,
     '-t', String(duration),
-    '-vf', 'cropdetect=limit=0.06:round=2:reset=0',
-    '-an', '-f', 'null', '-'
+    '-vf', 'cropdetect=limit=0.03:round=2:reset=0:skip=0',
+    '-an', '-sn', '-dn', '-f', 'null', '-'
   ]);
-  const matches = [...result.stderr.matchAll(/crop=(\d+:\d+:\d+:\d+)/g)];
-  return matches.length ? matches[matches.length - 1][1] : null;
+
+  const matches = [...result.stderr.matchAll(/crop=(\d+:\d+:\d+:\d+)/g)]
+    .map(match => match[1]);
+  if (!matches.length) return null;
+
+  const counts = new Map();
+  for (const crop of matches) {
+    counts.set(crop, (counts.get(crop) ?? 0) + 1);
+  }
+
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])[0][0];
 }
 
 function stickerVideoFilter(crop) {
