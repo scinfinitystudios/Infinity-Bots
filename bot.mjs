@@ -6,7 +6,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import readline from 'node:readline';
-import { readFile, writeFile, mkdir, unlink } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, unlink, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import 'dotenv/config';
@@ -30,6 +30,55 @@ async function getMessageContent(message) {
       content.viewOnceMessageV2?.message;
   }
   return content ?? {};
+}
+
+async function downloadTikTokVideo(url, outputPath) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error('Envíame un enlace válido de TikTok después de #tt.');
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^www\\./, '');
+  if (!['tiktok.com', 'vm.tiktok.com', 'vt.tiktok.com'].includes(host)) {
+    throw new Error('Solo acepto enlaces de TikTok.');
+  }
+
+  try {
+    const result = await execFileAsync('yt-dlp', [
+      '--no-playlist',
+      '--no-warnings',
+      '--no-part',
+      '--force-overwrites',
+      '--max-filesize', '60M',
+      '-f', 'best[ext=mp4]/best',
+      '--remux-video', 'mp4',
+      '--print', 'after_move:filepath',
+      '-o', outputPath,
+      url
+    ], { timeout: 120000, maxBuffer: 2 * 1024 * 1024 });
+
+    const filePath = result.stdout.trim().split('\\n').filter(Boolean).at(-1);
+    if (!filePath) throw new Error('TikTok no entregó un archivo de video descargable.');
+    const info = await stat(filePath);
+    if (info.size > 60 * 1024 * 1024) {
+      await unlink(filePath).catch(() => {});
+      throw new Error('El video supera el límite de 60 MB para enviarlo por WhatsApp.');
+    }
+    return { filePath, buffer: await readFile(filePath) };
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      throw new Error('Falta instalar yt-dlp. En Termux ejecuta: pkg install python -y && python -m pip install -U yt-dlp');
+    }
+    if (error.killed || error.code === 'ETIMEDOUT') {
+      throw new Error('La descarga tardó demasiado. Prueba con otro enlace.');
+    }
+    if (error.message.includes('max-filesize')) {
+      throw new Error('El video supera el límite de 60 MB para enviarlo por WhatsApp.');
+    }
+    throw error;
+  }
 }
 
 async function detectContentCrop(inputPath, duration = 2) {
@@ -424,6 +473,41 @@ async function connectToWhatsApp() {
         content.extendedTextMessage?.text ??
         '';
       const command = String(incomingText).trim().toLowerCase();
+
+      if (command.startsWith('#tt')) {
+        const url = incomingText.trim().split(/\\s+/).slice(1).find(part => /^https?:\\/\\//i.test(part));
+        if (!url) {
+          await sock.sendMessage(jid, { text: 'Uso: #tt + enlace de TikTok\\nEjemplo: #tt https://www.tiktok.com/@usuario/video/123456789' });
+          continue;
+        }
+
+        await sock.sendMessage(jid, { text: '⏳ Descargando tu video de TikTok...' });
+        const outputTemplate = `${AUTH_DIR}/tiktok-${Date.now()}-%(id)s.%(ext)s`;
+        let downloaded;
+        try {
+          await mkdir(AUTH_DIR, { recursive: true });
+          downloaded = await downloadTikTokVideo(url, outputTemplate);
+          await sock.sendMessage(jid, {
+            video: downloaded.buffer,
+            mimetype: 'video/mp4',
+            caption: 'Descargado con Infinity-Bots.'
+          });
+        } catch (error) {
+          await sock.sendMessage(jid, {
+            text: error.message.startsWith('Falta instalar') ||
+              error.message.startsWith('Solo acepto') ||
+              error.message.startsWith('Envíame') ||
+              error.message.startsWith('El video') ||
+              error.message.startsWith('La descarga') ||
+              error.message.startsWith('TikTok no')
+              ? error.message
+              : 'No pude descargar ese TikTok. Comprueba que sea público y que el enlace siga disponible.'
+          });
+        } finally {
+          if (downloaded?.filePath) await unlink(downloaded.filePath).catch(() => {});
+        }
+        continue;
+      }
 
       if (command === '#s') {
         try {
