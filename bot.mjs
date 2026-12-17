@@ -40,7 +40,7 @@ async function downloadTikTokVideo(url, outputPath) {
     throw new Error('Envíame un enlace válido de TikTok después de #tt.');
   }
 
-  const host = parsed.hostname.toLowerCase().replace(/^www\\./, '');
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
   if (!['tiktok.com', 'vm.tiktok.com', 'vt.tiktok.com'].includes(host)) {
     throw new Error('Solo acepto enlaces de TikTok.');
   }
@@ -59,7 +59,7 @@ async function downloadTikTokVideo(url, outputPath) {
       url
     ], { timeout: 120000, maxBuffer: 2 * 1024 * 1024 });
 
-    const filePath = result.stdout.trim().split('\\n').filter(Boolean).at(-1);
+    const filePath = result.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1);
     if (!filePath) throw new Error('TikTok no entregó un archivo de video descargable.');
     const info = await stat(filePath);
     if (info.size > 60 * 1024 * 1024) {
@@ -475,7 +475,7 @@ async function connectToWhatsApp() {
       const command = String(incomingText).trim().toLowerCase();
 
       if (command.startsWith('#tt')) {
-        const url = incomingText.trim().split(/\\s+/).slice(1).find(part => /^https?:\\/\\//i.test(part));
+        const url = incomingText.trim().split(/\s+/).slice(1).find(part => /^https?:\/\//i.test(part));
         if (!url) {
           await sock.sendMessage(jid, { text: 'Uso: #tt + enlace de TikTok\\nEjemplo: #tt https://www.tiktok.com/@usuario/video/123456789' });
           continue;
